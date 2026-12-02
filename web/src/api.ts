@@ -242,6 +242,52 @@ export interface LaunchCleanupDeleteSummary {
   failed: number;
 }
 
+export interface GeneratorField {
+  id: number;
+  name: string;
+  required: boolean;
+  locked: boolean;
+  defaultValueId: number | null;
+  values: IdName[];
+}
+
+export interface GeneratorSetup {
+  owner: string;
+  fields: GeneratorField[];
+  workflows: IdName[];
+  defaultWorkflowId: number | null;
+}
+
+export interface GeneratorInput {
+  projectId: number;
+  count: number;
+  fields: { fieldId: number; values: string[] }[];
+  tags: string[];
+  workflowId: number;
+  statusId: number;
+  runTag: boolean;
+  threads: number;
+}
+
+export interface GeneratedSample {
+  name: string;
+  description: string;
+  precondition: string;
+  expectedResult: string;
+  scenario: { steps: { body: string; expectedResultSteps?: { body: string }[] }[] };
+  tags: { name: string }[];
+  customFields: { id?: number; name?: string; customField: { id: number } }[];
+  members: { name: string }[];
+}
+
+export interface GeneratorSummary {
+  project: Project;
+  runTag: string | null;
+  requested: number;
+  created: number;
+  failed: number;
+}
+
 export type JobState = "running" | "done" | "failed" | "cancelled";
 
 export interface Job {
@@ -312,6 +358,10 @@ export const api = {
   launchCleanupScan: (input: LaunchCleanupInput) => call<Job>("POST", "/api/launch-cleanup/scan", input),
   launchCleanupPlan: (jobId: string) => call<LaunchCleanupPlan>("GET", `/api/launch-cleanup/plan/${jobId}`),
   launchCleanupDelete: (planJobId: string, launchIds: number[]) => call<Job>("POST", "/api/launch-cleanup", { planJobId, launchIds }),
+  generatorSetup: (projectId: number) => call<GeneratorSetup>("GET", `/api/projects/${projectId}/generator-setup`),
+  workflowStatuses: (workflowId: number) => call<IdName[]>("GET", `/api/workflows/${workflowId}/statuses`),
+  generatorSample: (input: GeneratorInput) => call<GeneratedSample[]>("POST", "/api/testcase-generator/sample", input),
+  startGenerator: (input: GeneratorInput) => call<Job>("POST", "/api/testcase-generator", input),
   jobs: (kind: string) => call<Job[]>("GET", `/api/jobs?kind=${encodeURIComponent(kind)}`),
   job: (id: string) => call<Job>("GET", `/api/jobs/${id}`),
   cancelJob: (id: string) => call<Job>("POST", `/api/jobs/${id}/cancel`),

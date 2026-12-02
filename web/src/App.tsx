@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Alert, Layout, Menu, Spin, Typography } from "antd";
-import { ClearOutlined, CopyOutlined, DeleteOutlined, HistoryOutlined, FileTextOutlined, ProfileOutlined, SettingOutlined } from "@ant-design/icons";
+import { ClearOutlined, CopyOutlined, DeleteOutlined, ExperimentOutlined, HistoryOutlined, FileTextOutlined, ProfileOutlined, SettingOutlined } from "@ant-design/icons";
 import { api, errorText, type PublicConfig } from "./api";
 import { FieldValuesPage } from "./FieldValuesPage";
 import { LaunchCleanupPage } from "./LaunchCleanupPage";
@@ -8,6 +8,7 @@ import { LaunchDocumentPage } from "./LaunchDocumentPage";
 import { LaunchReportPage } from "./LaunchReportPage";
 import { ProjectTemplatePage } from "./ProjectTemplatePage";
 import { SettingsPage } from "./SettingsPage";
+import { TestCaseGeneratorPage } from "./TestCaseGeneratorPage";
 import { TestCaseRollbackPage } from "./TestCaseRollbackPage";
 
 /** A tool shown in the side menu. New tools are added here. */
@@ -23,6 +24,7 @@ const TOOLS: Tool[] = [
   { key: "launch-report", group: "Export", label: "Launch → Allure Report", icon: <FileTextOutlined />, render: () => <LaunchReportPage /> },
   { key: "launch-document", group: "Export", label: "Launch → HTML document", icon: <ProfileOutlined />, render: () => <LaunchDocumentPage /> },
   { key: "project-template", group: "Projects", label: "Project as a template", icon: <CopyOutlined />, render: () => <ProjectTemplatePage /> },
+  { key: "testcase-generator", group: "Test cases", label: "Test case generator", icon: <ExperimentOutlined />, render: () => <TestCaseGeneratorPage /> },
   { key: "testcase-rollback", group: "Test cases", label: "Rollback of changes", icon: <HistoryOutlined />, render: () => <TestCaseRollbackPage /> },
   { key: "launch-cleanup", group: "Cleanup", label: "Launch cleanup", icon: <DeleteOutlined />, render: () => <LaunchCleanupPage /> },
   { key: "field-values", group: "Cleanup", label: "Unused custom field values", icon: <ClearOutlined />, render: () => <FieldValuesPage /> },

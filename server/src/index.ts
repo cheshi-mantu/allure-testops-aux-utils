@@ -5,6 +5,7 @@ import { getConfig, isConfigured, normalizeEndpoint, saveConfig, toPublic } from
 import { cancelJob, deleteJob, getJob, jobFile, listJobs, removeOrphanedJobDirs, startJob } from "./jobs.js";
 import { checkValues, deleteUnusedValues, fieldValues, projectFields, type ValueRef } from "./fieldValues/cleanup.js";
 import { CleanupError, countLaunches, deleteLaunches, MAX_THREADS as MAX_CLEANUP_THREADS, PlanError as CleanupPlanError, readCleanupPlan, scanLaunches, type CleanupOptions } from "./launchCleanup.js";
+import { DEFAULT_TAGS, generate, GeneratorError, generatorSetup, MAX_COUNT, MAX_THREADS as MAX_GENERATOR_THREADS, sample, workflowStatuses, type GeneratorOptions } from "./testCaseGenerator/run.js";
 import { exportLaunchDocument, type LaunchDocumentOptions } from "./launchDocument/export.js";
 import { STATUS_ORDER, type DocumentSections, type StatusKey } from "./launchDocument/render.js";
 import { exportLaunchReport, type LaunchReportOptions } from "./launchReport/export.js";
@@ -383,6 +384,62 @@ app.post("/api/launch-cleanup", async (req, res) => {
   const plan = await cleanupPlan(String(body.planJobId ?? ""));
   const c = currentClient();
   res.status(202).json(startJob("launch-cleanup", `Deleting ${launchIds.length} launches`, (ctx) => deleteLaunches(c, plan, launchIds, ctx)));
+});
+
+function parseGenerator(body: Record<string, unknown>): GeneratorOptions {
+  const count = Number(body.count);
+  if (!Number.isSafeInteger(count) || count < 1 || count > MAX_COUNT) throw new HttpError(400, `The number of test cases must be a whole number from 1 to ${MAX_COUNT}`);
+  const threads = body.threads === undefined || body.threads === null || body.threads === "" ? 4 : Number(body.threads);
+  if (!Number.isSafeInteger(threads) || threads < 1 || threads > MAX_GENERATOR_THREADS) throw new HttpError(400, `Threads must be a whole number from 1 to ${MAX_GENERATOR_THREADS}`);
+  const list = (v: unknown) => (Array.isArray(v) ? v : []).map((x) => String(x).trim()).filter(Boolean);
+  const fields = (Array.isArray(body.fields) ? body.fields : []).map((f: Record<string, unknown>) => {
+    const fieldId = Number(f?.fieldId);
+    // Built-in fields have negative ids.
+    if (!Number.isSafeInteger(fieldId)) throw new HttpError(400, "Choose the custom field of every row");
+    return { fieldId, values: [...new Set(list(f?.values))] };
+  });
+  const empty = fields.filter((f) => f.values.length === 0);
+  if (empty.length) throw new HttpError(400, "Every chosen custom field needs at least one value");
+  if (new Set(fields.map((f) => f.fieldId)).size !== fields.length) throw new HttpError(400, "A custom field is chosen twice");
+  const seed = body.seed === undefined || body.seed === null ? undefined : Number(body.seed);
+  return {
+    projectId: positiveInt(body.projectId, "Project ID"),
+    count,
+    fields,
+    tags: body.tags === undefined ? DEFAULT_TAGS : list(body.tags),
+    workflowId: positiveInt(body.workflowId, "Workflow ID"),
+    statusId: positiveInt(body.statusId, "Status ID"),
+    runTag: body.runTag !== false,
+    threads,
+    seed: Number.isSafeInteger(seed) ? seed : undefined,
+  };
+}
+
+app.get("/api/projects/:projectId/generator-setup", async (req, res) => {
+  requireConfigured();
+  res.json(await generatorSetup(currentClient(), positiveInt(req.params.projectId, "Project ID")));
+});
+
+app.get("/api/workflows/:workflowId/statuses", async (req, res) => {
+  requireConfigured();
+  res.json(await workflowStatuses(currentClient(), positiveInt(req.params.workflowId, "Workflow ID")));
+});
+
+app.post("/api/testcase-generator/sample", async (req, res) => {
+  requireConfigured();
+  try {
+    res.json(await sample(currentClient(), parseGenerator(req.body ?? {})));
+  } catch (e) {
+    if (e instanceof GeneratorError) throw new HttpError(400, e.message);
+    throw e;
+  }
+});
+
+app.post("/api/testcase-generator", (req, res) => {
+  requireConfigured();
+  const options = parseGenerator(req.body ?? {});
+  const c = currentClient();
+  res.status(202).json(startJob("testcase-generator", `Project ${options.projectId}: ${options.count} manual test cases`, (ctx) => generate(c, options, ctx)));
 });
 
 app.get("/api/jobs", (req, res) => {
