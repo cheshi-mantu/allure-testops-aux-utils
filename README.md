@@ -368,6 +368,8 @@ In the UI at http://localhost:8080 connect to the mock with endpoint `http://moc
 
 Publishing a GitHub release `vX.Y.Z` builds the image for `linux/amd64` and `linux/arm64` and pushes it to GitHub Container Registry as `X.Y.Z`, `X.Y` and `latest` (a pre-release gets only its exact version).
 
+The image can also be built by hand: **Actions → Release image → Run workflow**, choose the branch or tag to build, type the version (for example `1.2.3`) and leave **latest** checked to also tag it `X.Y` and `latest`. A pre-release version such as `1.3.0-rc.1` gets only its exact version either way. Typecheck, tests and build run first, as for a release.
+
 ## License
 
 [Apache License 2.0](LICENSE)

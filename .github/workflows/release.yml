@@ -3,12 +3,24 @@ name: Release image
 on:
   release:
     types: [published]
+  # Builds and pushes an image by hand, from the branch or tag chosen when running it.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image version, for example 1.2.3 or 1.3.0-rc.1"
+        required: true
+        type: string
+      latest:
+        description: "Also tag the image as X.Y and latest (ignored for a pre-release version)"
+        required: true
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.release.tag_name }}
+  group: ${{ github.workflow }}-${{ github.event.release.tag_name || inputs.version }}
   cancel-in-progress: false
 
 env:
@@ -37,6 +49,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check the version
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::The version \"$VERSION\" is not like 1.2.3 or 1.3.0-rc.1"
+            exit 1
+          fi
+
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
 
@@ -49,15 +71,20 @@ jobs:
 
       # Release tag v1.2.3 → 1.2.3, 1.2 and latest. A pre-release (v1.3.0-rc.1)
       # gets only its exact version, so `latest` keeps pointing at a stable one.
+      # A run by hand takes the version from its input; `latest` there also
+      # adds X.Y and latest, unless the version is a pre-release.
       - id: meta
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE }}
           flavor: latest=false
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ !github.event.release.prerelease }}
-            type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
+            type=semver,pattern={{version}},enable=${{ github.event_name == 'release' }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ github.event_name == 'release' && !github.event.release.prerelease }}
+            type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease }}
+            type=semver,pattern={{version}},value=${{ inputs.version }},enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.version }},enable=${{ github.event_name == 'workflow_dispatch' && inputs.latest && !contains(inputs.version, '-') }}
+            type=raw,value=latest,enable=${{ github.event_name == 'workflow_dispatch' && inputs.latest && !contains(inputs.version, '-') }}
 
       - uses: docker/build-push-action@v7
         with:
