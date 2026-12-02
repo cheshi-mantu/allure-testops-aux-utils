@@ -386,6 +386,13 @@ app.post("/api/launch-cleanup", async (req, res) => {
   res.status(202).json(startJob("launch-cleanup", `Deleting ${launchIds.length} launches`, (ctx) => deleteLaunches(c, plan, launchIds, ctx)));
 });
 
+/** System workflows, statuses and similar entities of Allure TestOps have negative ids. */
+function entityId(value: unknown, what: string): number {
+  const n = Number(value);
+  if (!Number.isSafeInteger(n) || n === 0) throw new HttpError(400, `${what} must be a non-zero integer`);
+  return n;
+}
+
 function parseGenerator(body: Record<string, unknown>): GeneratorOptions {
   const count = Number(body.count);
   if (!Number.isSafeInteger(count) || count < 1 || count > MAX_COUNT) throw new HttpError(400, `The number of test cases must be a whole number from 1 to ${MAX_COUNT}`);
@@ -407,8 +414,8 @@ function parseGenerator(body: Record<string, unknown>): GeneratorOptions {
     count,
     fields,
     tags: body.tags === undefined ? DEFAULT_TAGS : list(body.tags),
-    workflowId: positiveInt(body.workflowId, "Workflow ID"),
-    statusId: positiveInt(body.statusId, "Status ID"),
+    workflowId: entityId(body.workflowId, "Workflow ID"),
+    statusId: entityId(body.statusId, "Status ID"),
     runTag: body.runTag !== false,
     threads,
     seed: Number.isSafeInteger(seed) ? seed : undefined,
@@ -422,7 +429,7 @@ app.get("/api/projects/:projectId/generator-setup", async (req, res) => {
 
 app.get("/api/workflows/:workflowId/statuses", async (req, res) => {
   requireConfigured();
-  res.json(await workflowStatuses(currentClient(), positiveInt(req.params.workflowId, "Workflow ID")));
+  res.json(await workflowStatuses(currentClient(), entityId(req.params.workflowId, "Workflow ID")));
 });
 
 app.post("/api/testcase-generator/sample", async (req, res) => {
