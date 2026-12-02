@@ -13,6 +13,7 @@ A containerized React and Node.js application with auxiliary tools for Allure Te
 | Markdown files → test cases | planned |
 | Gherkin feature files with examples → test cases | planned |
 | [Launch cleanup](#launch-cleanup): launches older than the history to keep, optionally filtered, listed in a dry run and deleted | available |
+| [Test case generator](#test-case-generator): manual test cases with random content for testing Allure TestOps | available |
 | [Rollback of test case changes](#rollback-of-test-case-changes): test cases taken back to how they were at a point in time, previewed first | available |
 | [Project as a template](#project-as-a-template): the configuration of a project copied into a new or an existing one | available |
 | [Unused custom field values](#unused-custom-field-values): values of custom fields no test case of a project uses, checked and deleted | available |
@@ -205,6 +206,32 @@ The API token owner keeps the access they get as the creator of a new project.
 ### Allure TestOps API used
 
 `/api/rs/project`, `/projectsettings/*`, `/projectproperty`, `/project/{id}/label`, `/project/release-status`, `/project/release-workflow`, `/cleanerschema`, `/testcaseupdateschema`, `/project/{id}/cf`, `/cfproject/add-to-project`, `/cfproject/remove`, `/project/{id}/cfv`, `/cfschema`, `/evschema`, `/workflowschema`, `/testlayerschema`, `/roleschema`, `/project/{id}/category`, `/category`, `/project/{id}/categorymatcher`, `/categorymatcher`, `/integration/project`, `/issueschema`, `/testkeyschema`, `/integration/export`, `/notification/webhook`, `/tree`, `/filter`, `/dashboard`, `/project/access/{id}/group`, `/project/access/{id}/collaborator`, all under `/api/rs`, and `/api/uaa/account/me`.
+
+## Test case generator
+
+Creates manual test cases with random content in a project, for testing Allure TestOps itself: load, search, trees, filters, reports.
+
+1. Choose a project and the number of test cases (up to 10 000).
+2. **Custom fields**: add rows, choose a field of the project in each and list its values, chosen from the values the project has or typed separated by commas. Each test case gets one value of each field at random. New values are created in the project; a locked field takes only the values it has there. Fields not listed keep their default values.
+3. **Tags**: each test case gets one of them at random (regress, smoke, ready, sanity and critical by default). **Workflow** is the workflow of manual test cases of the project by default; **Status** is one of its statuses.
+4. **Show samples** shows a few test cases as they would be created. **Create test cases** creates them.
+
+Every test case gets a random name (numbered within the run), description, precondition, a scenario of 2 to 6 steps with expected results, an expected result, and the API token owner as its owner.
+
+How it works:
+
+- One request creates a test case with all of the above.
+- **Tag the test cases with the run** (on by default) adds the tag `generated:<date-time>` to every test case of the run. A request that fails is not repeated: the test case is looked up by this tag and its name first, since the server may have created it anyway. The tag also finds all test cases of a run, for example to delete them.
+- **Threads** (4 by default, up to 100) is how many test cases are created at a time.
+- The job gives a JSON report with the ID and link of every test case, or the error.
+
+### Allure TestOps API used
+
+- `GET /api/uaa/account/me`, `GET /api/rs/role`
+- `GET /api/rs/project/{projectId}/cf`, `GET /api/rs/project/{projectId}/cfv?customFieldId=`
+- `GET /api/rs/workflow`, `GET /api/rs/workflowschema?projectId=`, `GET /api/rs/status?workflowId=`
+- `POST /api/rs/testcase?v2=true`
+- `GET /api/rs/testcase/__search?projectId=&rql=`
 
 ## Rollback of test case changes
 

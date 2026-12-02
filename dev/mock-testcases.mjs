@@ -1,6 +1,9 @@
 // Test cases of the mock Allure TestOps with their change log, for the
-// rollback tool: overview, change log, search, PATCH and the lookups by id.
-// Every change is logged the way Allure TestOps logs it.
+// rollback tool and the generator: overview, change log, search, create,
+// PATCH and the lookups by id. Every change is logged the way Allure TestOps
+// logs it.
+
+import { configWorkflows, resolveCfv } from "./mock-config.mjs";
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -14,7 +17,9 @@ const statuses = [
   { id: 2, name: "Active" },
   { id: 3, name: "Outdated" },
 ];
-const workflows = [{ id: 11, name: "Manual", statuses }];
+const ownWorkflows = [{ id: 11, name: "Manual", statuses }];
+/** The workflows of the project configuration take the same statuses. */
+const workflows = () => [...ownWorkflows, ...configWorkflows().map((w) => ({ ...w, statuses }))];
 const layers = [
   { id: 21, name: "UI" },
   { id: 22, name: "API" },
@@ -44,6 +49,10 @@ const LIST_TYPE = { tags: "test_case_test_tag", customFields: "test_case_custom_
 
 const testCases = [];
 const audit = [];
+/** Custom field values of created test cases that live in the project configuration. */
+const configValues = new Map();
+let createSeq = 20_000;
+let creates = 0;
 let auditSeq = 1;
 
 function log(tc, user, ts, actionType, data) {
@@ -143,10 +152,10 @@ function overview(tc) {
     expectedResult: tc.expectedResult,
     automated: tc.automated,
     status: byId(statuses, tc.statusId) ?? null,
-    workflow: byId(workflows, tc.workflowId) ? { id: tc.workflowId, name: byId(workflows, tc.workflowId).name } : null,
+    workflow: byId(workflows(), tc.workflowId) ? { id: tc.workflowId, name: byId(workflows(), tc.workflowId).name } : null,
     layer: byId(layers, tc.testLayerId) ?? null,
     tags: tc.tags.map((id) => byId(tags, id)).filter(Boolean),
-    customFields: tc.customFields.map((id) => byId(cfValues, id)).filter(Boolean),
+    customFields: tc.customFields.map((id) => byId(cfValues, id) ?? configValues.get(id)).filter(Boolean),
     members: tc.members.map((id) => byId(members, id)).filter(Boolean),
     issues: tc.issues.map((id) => byId(issues, id)).filter(Boolean),
     lastModifiedDate: tc.lastModifiedDate,
@@ -185,7 +194,7 @@ export function handleTestCases(req, url, body, h) {
   let m;
 
   if (method === "GET" && path === "/api/rs/status") return send(200, statuses), true;
-  if (method === "GET" && path === "/api/rs/workflow") return send(200, page(workflows)), true;
+  if (method === "GET" && path === "/api/rs/workflow") return send(200, page(workflows())), true;
   if (method === "GET" && path === "/api/rs/testlayer") return send(200, page(layers)), true;
   if (method === "GET" && (m = /^\/api\/rs\/(tag|cfv|member|issue)\/(\d+)$/.exec(path))) {
     const list = { tag: tags, cfv: cfValues, member: members, issue: issues }[m[1]];
@@ -211,6 +220,49 @@ export function handleTestCases(req, url, body, h) {
       .sort((a, b) => b.timestamp - a.timestamp || b.id - a.id)
       .map(({ testCaseId, ...e }) => e);
     return send(200, page(entries)), true;
+  }
+
+  if (method === "POST" && path === "/api/rs/testcase" && q("v2") !== null) {
+    if (!body.projectId || !String(body.name ?? "").trim()) return send(400, { message: "projectId and name are required" }), true;
+    const workflow = byId(workflows(), body.workflowId);
+    if (!workflow) return send(400, { message: `Unknown workflow ${body.workflowId}` }), true;
+    if (!workflow.statuses.some((s) => s.id === body.statusId)) return send(400, { message: `status (${body.statusId}) is not present in workflow (${body.workflowId})` }), true;
+    if ((body.tags ?? []).some((x) => x.id && !byId(tags, x.id))) return send(400, { message: "Unknown tag" }), true;
+    const id = createSeq++;
+    let values;
+    try {
+      values = (body.customFields ?? []).map((v) => resolveCfv(body.projectId, id, v));
+    } catch (e) {
+      return send(e.status ?? 500, { message: e.message }), true;
+    }
+    for (const v of values) configValues.set(v.id, v);
+    const tagIds = (body.tags ?? []).map((x) => {
+      if (x.id) return x.id;
+      let tag = tags.find((t) => t.name === x.name);
+      if (!tag) tags.push((tag = { id: 3000 + tags.length, name: x.name }));
+      return tag.id;
+    });
+    const memberIds = (body.members ?? []).map((x) => {
+      let member = members.find((mm) => mm.name === x.name && mm.role.id === x.role?.id);
+      if (!member) members.push((member = { id: 5000 + members.length, name: x.name, role: { id: x.role?.id, name: x.role?.id === owner.id ? owner.name : "Role" } }));
+      return member.id;
+    });
+    const tc = create(body.projectId, id, "mock", Date.now(), { name: body.name });
+    change(tc, "mock", Date.now(), {
+      description: body.description ?? null,
+      precondition: body.precondition ?? null,
+      expectedResult: body.expectedResult ?? null,
+      automated: Boolean(body.automated),
+      workflowId: body.workflowId,
+      statusId: body.statusId,
+      tags: tagIds,
+      customFields: values.map((v) => v.id),
+      members: memberIds,
+    });
+    tc.scenario = body.scenario ?? null;
+    // Some creations take effect but answer with a server error, as under load.
+    if (++creates % 7 === 0) return send(500, { message: "An unexpected error occurred" }), true;
+    return send(200, overview(tc)), true;
   }
 
   if ((m = /^\/api\/rs\/testcase\/(\d+)(\/overview|\/issue)?$/.exec(path))) {

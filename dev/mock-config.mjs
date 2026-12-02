@@ -98,6 +98,28 @@ const add = (table, row) => {
   return r;
 };
 
+/** Workflows of the instance, for the test case mock. */
+export const configWorkflows = () => workflows;
+
+/**
+ * Resolves a custom field value written to a new test case, by id or by name,
+ * the way Allure TestOps does: a new name creates the value unless the field
+ * is locked in the project. Throws `{ status, message }` when refused.
+ */
+export function resolveCfv(projectId, testCaseId, v) {
+  const field = customFields.find((f) => f.id === v.customField?.id);
+  if (!field) throw { status: 400, message: `Unknown custom field ${v.customField?.id}` };
+  const link = t.cfProject.find((r) => r.projectId === projectId && r.customFieldId === field.id);
+  if (!link) throw { status: 400, message: `Custom field ${field.name} is not added to the project` };
+  let value = v.id ? cfValues.find((x) => x.id === v.id && x.customFieldId === field.id) : cfValues.find((x) => x.customFieldId === field.id && x.name === v.name);
+  if (!value && v.id) throw { status: 400, message: `Unknown custom field value ${v.id}` };
+  const inProject = (x) => x.global || cfValueProjects.has(`${x.id}:${projectId}`) || liveCount(projectId, x.id) > 0;
+  if (link.locked && (!value || !inProject(value))) throw { status: 400, message: `Custom field ${field.name} is locked` };
+  value ??= cfValue(field.name, v.name);
+  tcValues.push({ testCaseId, projectId, valueId: value.id, deleted: false });
+  return { id: value.id, name: value.name, customField: { id: field.id, name: field.name } };
+}
+
 /** What Allure TestOps puts into a new project. */
 export function projectDefaults(projectId, owner) {
   for (const name of ["Epic", "Feature", "Story", "Component", "Suite"]) linkField(projectId, cf(name).id);
@@ -290,6 +312,8 @@ export function handleConfig(req, url, body, h) {
     if (method === "PATCH") writeSettings(projectId, m[1], body);
     return send(200, readSettings(projectId, m[1])), true;
   }
+
+  if (path === "/api/rs/role" && method === "GET") return send(200, page(roles)), true;
 
   if ((m = /^\/api\/rs\/project\/(\d+)\/cf(\/(\d+))?$/.exec(path))) {
     const projectId = Number(m[1]);
