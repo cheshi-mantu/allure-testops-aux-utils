@@ -17,7 +17,17 @@ const statuses = [
   { id: 2, name: "Active" },
   { id: 3, name: "Outdated" },
 ];
-const ownWorkflows = [{ id: 11, name: "Manual", statuses }];
+const systemStatuses = [
+  { id: -1, name: "Draft" },
+  { id: -2, name: "Active" },
+  { id: -3, name: "Outdated" },
+];
+/** System workflows and statuses have negative ids. */
+const ownWorkflows = [
+  { id: -1, name: "Automated", statuses: systemStatuses },
+  { id: -2, name: "Manual (system)", statuses: systemStatuses },
+  { id: 11, name: "Manual", statuses },
+];
 /** The workflows of the project configuration take the same statuses. */
 const workflows = () => [...ownWorkflows, ...configWorkflows().map((w) => ({ ...w, statuses }))];
 const layers = [
@@ -151,7 +161,7 @@ function overview(tc) {
     precondition: tc.precondition,
     expectedResult: tc.expectedResult,
     automated: tc.automated,
-    status: byId(statuses, tc.statusId) ?? null,
+    status: byId(statuses, tc.statusId) ?? byId(systemStatuses, tc.statusId) ?? null,
     workflow: byId(workflows(), tc.workflowId) ? { id: tc.workflowId, name: byId(workflows(), tc.workflowId).name } : null,
     layer: byId(layers, tc.testLayerId) ?? null,
     tags: tc.tags.map((id) => byId(tags, id)).filter(Boolean),
@@ -193,7 +203,12 @@ export function handleTestCases(req, url, body, h) {
   const method = req.method;
   let m;
 
-  if (method === "GET" && path === "/api/rs/status") return send(200, statuses), true;
+  if (method === "GET" && path === "/api/rs/status") {
+    const workflowId = q("workflowId");
+    if (workflowId === null) return send(200, [...systemStatuses, ...statuses]), true;
+    const workflow = byId(workflows(), Number(workflowId));
+    return send(200, workflow ? workflow.statuses : []), true;
+  }
   if (method === "GET" && path === "/api/rs/workflow") return send(200, page(workflows())), true;
   if (method === "GET" && path === "/api/rs/testlayer") return send(200, page(layers)), true;
   if (method === "GET" && (m = /^\/api\/rs\/(tag|cfv|member|issue)\/(\d+)$/.exec(path))) {

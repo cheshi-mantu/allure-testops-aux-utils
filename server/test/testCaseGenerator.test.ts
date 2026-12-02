@@ -143,6 +143,14 @@ describe("test case generator", () => {
     expect(byField.Priority).toBe("Medium");
   });
 
+  it("takes a system workflow and status, which have negative ids", async () => {
+    const system = setup.workflows.find((w) => w.id < 0)!;
+    const [status] = await workflowStatuses(client(), system.id);
+    expect(status.id).toBeLessThan(0);
+    const [body] = await sample(client(), await options({ workflowId: system.id, statusId: status.id }));
+    expect(body).toMatchObject({ workflowId: system.id, statusId: status.id });
+  });
+
   it("counts a failure without the run tag: nothing to look the test case up by", async () => {
     // The 14th creation of the mock answers 500; 10 are done, so the 4th of these fails.
     const ctx = context();
