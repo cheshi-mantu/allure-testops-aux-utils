@@ -288,6 +288,42 @@ export interface GeneratorSummary {
   failed: number;
 }
 
+export interface TestKeyInput {
+  projectId: number;
+  aql: string;
+  threads: number;
+}
+
+export interface TestCaseKeys {
+  id: number;
+  name: string;
+  url: string;
+  keys: { name: string; integration: string | null; url: string | null }[];
+}
+
+export interface TestKeyPlan {
+  project: Project;
+  options: TestKeyInput;
+  matched: number;
+  testCases: TestCaseKeys[];
+}
+
+export interface TestKeyScanSummary {
+  project: Project;
+  matched: number;
+  read: number;
+  withKeys: number;
+  keys: number;
+}
+
+export interface TestKeyRemoveSummary {
+  project: Project;
+  removed: number;
+  skipped: number;
+  failed: number;
+  keys: number;
+}
+
 export type JobState = "running" | "done" | "failed" | "cancelled";
 
 export interface Job {
@@ -362,6 +398,10 @@ export const api = {
   workflowStatuses: (workflowId: number) => call<IdName[]>("GET", `/api/workflows/${workflowId}/statuses`),
   generatorSample: (input: GeneratorInput) => call<GeneratedSample[]>("POST", "/api/testcase-generator/sample", input),
   startGenerator: (input: GeneratorInput) => call<Job>("POST", "/api/testcase-generator", input),
+  testKeyCount: (input: TestKeyInput) => call<{ count: number }>("POST", "/api/test-keys/count", input),
+  testKeyScan: (input: TestKeyInput) => call<Job>("POST", "/api/test-keys/scan", input),
+  testKeyPlan: (jobId: string) => call<TestKeyPlan>("GET", `/api/test-keys/plan/${jobId}`),
+  testKeyRemove: (planJobId: string, testCaseIds: number[]) => call<Job>("POST", "/api/test-keys/remove", { planJobId, testCaseIds }),
   jobs: (kind: string) => call<Job[]>("GET", `/api/jobs?kind=${encodeURIComponent(kind)}`),
   job: (id: string) => call<Job>("GET", `/api/jobs/${id}`),
   cancelJob: (id: string) => call<Job>("POST", `/api/jobs/${id}/cancel`),

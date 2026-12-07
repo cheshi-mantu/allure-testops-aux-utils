@@ -6,6 +6,7 @@ import { cancelJob, deleteJob, getJob, jobFile, listJobs, removeOrphanedJobDirs,
 import { checkValues, deleteUnusedValues, fieldValues, projectFields, type ValueRef } from "./fieldValues/cleanup.js";
 import { CleanupError, countLaunches, deleteLaunches, MAX_THREADS as MAX_CLEANUP_THREADS, PlanError as CleanupPlanError, readCleanupPlan, scanLaunches, type CleanupOptions } from "./launchCleanup.js";
 import { DEFAULT_TAGS, generate, GeneratorError, generatorSetup, MAX_COUNT, MAX_THREADS as MAX_GENERATOR_THREADS, sample, workflowStatuses, type GeneratorOptions } from "./testCaseGenerator/run.js";
+import { countTestCases, MAX_THREADS as MAX_TEST_KEY_THREADS, PlanError as TestKeyPlanError, readTestKeyPlan, removeTestKeys, scanTestKeys, TestKeyError, type TestKeyOptions } from "./testKeyCleanup.js";
 import { exportLaunchDocument, type LaunchDocumentOptions } from "./launchDocument/export.js";
 import { STATUS_ORDER, type DocumentSections, type StatusKey } from "./launchDocument/render.js";
 import { exportLaunchReport, type LaunchReportOptions } from "./launchReport/export.js";
@@ -447,6 +448,52 @@ app.post("/api/testcase-generator", (req, res) => {
   const options = parseGenerator(req.body ?? {});
   const c = currentClient();
   res.status(202).json(startJob("testcase-generator", `Project ${options.projectId}: ${options.count} manual test cases`, (ctx) => generate(c, options, ctx)));
+});
+
+function parseTestKeys(body: Record<string, unknown>): TestKeyOptions {
+  const threads = body.threads === undefined || body.threads === null || body.threads === "" ? MAX_PARALLEL_REQUESTS : Number(body.threads);
+  if (!Number.isSafeInteger(threads) || threads < 1 || threads > MAX_TEST_KEY_THREADS) throw new HttpError(400, `Threads must be a whole number from 1 to ${MAX_TEST_KEY_THREADS}`);
+  return { projectId: positiveInt(body.projectId, "Project ID"), aql: String(body.aql ?? "").trim() || "true", threads };
+}
+
+async function testKeyPlan(jobId: string) {
+  try {
+    return await readTestKeyPlan(jobId);
+  } catch (e) {
+    if (e instanceof TestKeyPlanError) throw new HttpError(404, e.message);
+    throw e;
+  }
+}
+
+app.post("/api/test-keys/count", async (req, res) => {
+  requireConfigured();
+  try {
+    res.json({ count: await countTestCases(currentClient(), parseTestKeys(req.body ?? {})) });
+  } catch (e) {
+    if (e instanceof TestKeyError) throw new HttpError(400, e.message);
+    throw e;
+  }
+});
+
+app.post("/api/test-keys/scan", (req, res) => {
+  requireConfigured();
+  const options = parseTestKeys(req.body ?? {});
+  const c = currentClient();
+  res.status(202).json(startJob("test-keys-scan", `Project ${options.projectId}: test keys`, (ctx) => scanTestKeys(c, options, ctx)));
+});
+
+app.get("/api/test-keys/plan/:jobId", async (req, res) => {
+  res.json(await testKeyPlan(req.params.jobId));
+});
+
+app.post("/api/test-keys/remove", async (req, res) => {
+  requireConfigured();
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const testCaseIds = (Array.isArray(body.testCaseIds) ? body.testCaseIds : []).map((v) => positiveInt(v, "Test case ID"));
+  if (testCaseIds.length === 0) throw new HttpError(400, "Choose at least one test case");
+  const plan = await testKeyPlan(String(body.planJobId ?? ""));
+  const c = currentClient();
+  res.status(202).json(startJob("test-keys-remove", `Removing test keys of ${testCaseIds.length} test cases`, (ctx) => removeTestKeys(c, plan, testCaseIds, ctx)));
 });
 
 app.get("/api/jobs", (req, res) => {
