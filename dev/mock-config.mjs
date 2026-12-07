@@ -17,6 +17,14 @@ const customFields = ["Epic", "Feature", "Story", "Component", "Suite", "Parent 
   defaultCustomFieldValueId: null,
 }));
 const cf = (name) => customFields.find((f) => f.name === name);
+// Fields for the global cleanup: unused, with values only, archived, and a system one (negative id).
+for (const name of ["Legacy field", "Old browser", "Empty linked"]) customFields.push({ id: id(), name, singleSelect: false, required: false, locked: false, defaultCustomFieldValueId: null });
+// Archived fields: the admin page shows them as deleted until they are deleted for good.
+for (const name of ["Archived thing", "Archived linked"])
+  customFields.push({ id: id(), name, archived: true, lastModifiedBy: "admin", lastModifiedDate: Date.now() - 86_400_000, singleSelect: false, required: false, locked: false, defaultCustomFieldValueId: null });
+customFields.push({ id: -3, name: "Severity", system: true, singleSelect: true, required: false, locked: false, defaultCustomFieldValueId: null });
+/** The projects of the mock, for names. */
+let projectList = [];
 /** Values: global ones are in every project, the others are linked to projects. */
 const cfValues = [];
 const cfValueProjects = new Set(); // `${valueId}:${projectId}`
@@ -143,9 +151,14 @@ export function projectDefaults(projectId, owner) {
 
 /** The first project gets a configuration worth copying. */
 export function seedConfig(projects, owner) {
+  projectList = projects;
   for (const p of projects) projectDefaults(p.id, owner);
   const src = projects[0].id;
   const second = projects[1].id;
+  for (const v of ["IE 11", "Edge Legacy"]) cfValue("Old browser", v, true);
+  linkField(second, cf("Empty linked").id);
+  cfValue("Archived thing", "Old value", true);
+  linkField(second, cf("Archived linked").id);
   linkField(src, cf("Priority").id);
   t.cfProject.find((r) => r.projectId === src && r.customFieldId === cf("Priority").id).required = true;
   linkField(src, cf("Team").id);
@@ -318,6 +331,39 @@ export function handleConfig(req, url, body, h) {
 
   if (path === "/api/rs/role" && method === "GET") return send(200, page(roles)), true;
 
+  // Custom fields of the instance, as the admin pages read and delete them.
+  const linkedProjects = (fieldId) => t.cfProject.filter((r) => r.customFieldId === fieldId).map((r) => r.projectId);
+  if (path === "/api/rs/cf/suggest" && method === "GET")
+    return send(200, page(customFields.filter((f) => !f.archived).map(({ id: fid, name }) => ({ id: fid, name })).sort((a, b) => a.name.localeCompare(b.name)))), true;
+  // The list of the admin page; with archived=true it shows the archived fields.
+  if (path === "/api/rs/cf" && method === "GET" && q("v2") !== null) {
+    const archived = q("archived") === "true";
+    return send(200, page(customFields.filter((f) => Boolean(f.archived) === archived).map((f) => ({ id: f.id, name: f.name, lastModifiedBy: f.lastModifiedBy ?? null, lastModifiedDate: f.lastModifiedDate ?? null, projectsCount: linkedProjects(f.id).length })))), true;
+  }
+  if (path === "/api/rs/cf/count-usage" && method === "GET")
+    return send(200, url.searchParams.getAll("id").map(Number).filter((fid) => customFields.some((f) => f.id === fid)).map((fid) => ({ id: fid, projectsCount: linkedProjects(fid).length }))), true;
+  if ((m = /^\/api\/rs\/cf\/(-?\d+)$/.exec(path))) {
+    const field = customFields.find((f) => f.id === Number(m[1]));
+    if (!field) return send(404, { message: "Custom field not found" }), true;
+    if (method === "GET") return send(200, field), true;
+    if (method === "DELETE") {
+      if (field.system) return send(400, { message: "System entity can not be changed" }), true;
+      if (linkedProjects(field.id).length) return send(400, { message: "custom-field.in-use.project" }), true;
+      customFields.splice(customFields.indexOf(field), 1);
+      for (let i = cfValues.length - 1; i >= 0; i--) if (cfValues[i].customFieldId === field.id) cfValues.splice(i, 1);
+      return send(204, null), true;
+    }
+  }
+  if (path === "/api/rs/cfv" && method === "GET") {
+    const fieldId = Number(q("customFieldId"));
+    return send(200, page(cfValues.filter((v) => v.customFieldId === fieldId).map((v) => ({ id: v.id, name: v.name, global: v.global, testCasesCount: tcValues.filter((r) => r.valueId === v.id && !r.deleted).length })))), true;
+  }
+  if (path === "/api/rs/cfproject/in-projects" && method === "GET") {
+    const fieldId = Number(q("customFieldId"));
+    const field = customFields.find((f) => f.id === fieldId);
+    return send(200, page(linkedProjects(fieldId).map((pid2) => ({ id: pid2, name: projectList.find((p) => p.id === pid2)?.name ?? `Project ${pid2}`, customFieldId: fieldId, customFieldName: field?.name })))), true;
+  }
+
   if ((m = /^\/api\/rs\/project\/(\d+)\/cf(\/(\d+))?$/.exec(path))) {
     const projectId = Number(m[1]);
     if (method === "GET" && !m[2])
@@ -340,6 +386,8 @@ export function handleConfig(req, url, body, h) {
     return send(202, null), true;
   }
   if (path === "/api/rs/cfproject/remove" && method === "DELETE") {
+    const fieldValueIds = new Set(cfValues.filter((v) => v.customFieldId === Number(q("customFieldId"))).map((v) => v.id));
+    if (tcValues.some((r) => r.projectId === pid() && !r.deleted && fieldValueIds.has(r.valueId))) return send(400, { message: "custom-field.in-use.test-case" }), true;
     if (t.trees.some((r) => r.projectId === pid() && r.fieldIds.includes(Number(q("customFieldId"))))) return send(400, { message: "custom-field.in-use.tree" }), true;
     t.cfProject = t.cfProject.filter((r) => !(r.projectId === pid() && r.customFieldId === Number(q("customFieldId"))));
     return send(204, null), true;

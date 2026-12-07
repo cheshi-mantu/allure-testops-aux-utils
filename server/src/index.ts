@@ -7,6 +7,7 @@ import { checkValues, deleteUnusedValues, fieldValues, projectFields, type Value
 import { CleanupError, countLaunches, deleteLaunches, MAX_THREADS as MAX_CLEANUP_THREADS, PlanError as CleanupPlanError, readCleanupPlan, scanLaunches, type CleanupOptions } from "./launchCleanup.js";
 import { DEFAULT_TAGS, generate, GeneratorError, generatorSetup, MAX_COUNT, MAX_THREADS as MAX_GENERATOR_THREADS, sample, workflowStatuses, type GeneratorOptions } from "./testCaseGenerator/run.js";
 import { countTestCases, MAX_THREADS as MAX_TEST_KEY_THREADS, PlanError as TestKeyPlanError, readTestKeyPlan, removeTestKeys, scanTestKeys, TestKeyError, type TestKeyOptions } from "./testKeyCleanup.js";
+import { deleteFields, FieldCleanupError, MAX_THREADS as MAX_FIELD_THREADS, PlanError as FieldPlanError, readFieldPlan, scanFields, type FieldCleanupOptions } from "./customFieldCleanup.js";
 import { exportLaunchDocument, type LaunchDocumentOptions } from "./launchDocument/export.js";
 import { STATUS_ORDER, type DocumentSections, type StatusKey } from "./launchDocument/render.js";
 import { exportLaunchReport, type LaunchReportOptions } from "./launchReport/export.js";
@@ -494,6 +495,57 @@ app.post("/api/test-keys/remove", async (req, res) => {
   const plan = await testKeyPlan(String(body.planJobId ?? ""));
   const c = currentClient();
   res.status(202).json(startJob("test-keys-remove", `Removing test keys of ${testCaseIds.length} test cases`, (ctx) => removeTestKeys(c, plan, testCaseIds, ctx)));
+});
+
+function parseFieldCleanup(body: Record<string, unknown>): FieldCleanupOptions {
+  const threads = body.threads === undefined || body.threads === null || body.threads === "" ? 4 : Number(body.threads);
+  if (!Number.isSafeInteger(threads) || threads < 1 || threads > MAX_FIELD_THREADS) throw new HttpError(400, `Threads must be a whole number from 1 to ${MAX_FIELD_THREADS}`);
+  const mode = body.mode === undefined ? "unused" : body.mode;
+  if (mode !== "unused" && mode !== "archived") throw new HttpError(400, 'mode must be "unused" or "archived"');
+  return { mode, threads };
+}
+
+async function fieldPlan(jobId: string) {
+  try {
+    return await readFieldPlan(jobId);
+  } catch (e) {
+    if (e instanceof FieldPlanError) throw new HttpError(404, e.message);
+    throw e;
+  }
+}
+
+app.post("/api/custom-fields/scan", (req, res) => {
+  requireConfigured();
+  const options = parseFieldCleanup(req.body ?? {});
+  const c = currentClient();
+  res.status(202).json(
+    startJob("custom-fields-scan", options.mode === "archived" ? "Archived custom fields" : "Unused custom fields", async (ctx) => {
+      try {
+        return await scanFields(c, options, ctx);
+      } catch (e) {
+        if (e instanceof FieldCleanupError) throw new Error(e.message);
+        throw e;
+      }
+    }),
+  );
+});
+
+app.get("/api/custom-fields/plan/:jobId", async (req, res) => {
+  res.json(await fieldPlan(req.params.jobId));
+});
+
+app.post("/api/custom-fields/delete", async (req, res) => {
+  requireConfigured();
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const fieldIds = (Array.isArray(body.fieldIds) ? body.fieldIds : []).map((v) => {
+    const n = Number(v);
+    if (!Number.isSafeInteger(n) || n <= 0) throw new HttpError(400, "Only custom fields with positive IDs can be deleted; system fields cannot");
+    return n;
+  });
+  if (fieldIds.length === 0) throw new HttpError(400, "Choose at least one custom field");
+  const plan = await fieldPlan(String(body.planJobId ?? ""));
+  const c = currentClient();
+  res.status(202).json(startJob("custom-fields-delete", `Deleting ${fieldIds.length} custom fields`, (ctx) => deleteFields(c, plan, fieldIds, ctx)));
 });
 
 app.get("/api/jobs", (req, res) => {

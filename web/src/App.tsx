@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Alert, Layout, Menu, Spin, Typography } from "antd";
-import { ClearOutlined, CopyOutlined, DeleteOutlined, ExperimentOutlined, KeyOutlined, HistoryOutlined, FileTextOutlined, ProfileOutlined, SettingOutlined } from "@ant-design/icons";
+import { ClearOutlined, CopyOutlined, DeleteOutlined, ExperimentOutlined, KeyOutlined, TagsOutlined, HistoryOutlined, FileTextOutlined, ProfileOutlined, SettingOutlined } from "@ant-design/icons";
 import { api, errorText, type PublicConfig } from "./api";
+import { CustomFieldsCleanupPage } from "./CustomFieldsCleanupPage";
 import { FieldValuesPage } from "./FieldValuesPage";
 import { LaunchCleanupPage } from "./LaunchCleanupPage";
 import { LaunchDocumentPage } from "./LaunchDocumentPage";
@@ -29,6 +30,7 @@ const TOOLS: Tool[] = [
   { key: "testcase-rollback", group: "Test cases", label: "Rollback of changes", icon: <HistoryOutlined />, render: () => <TestCaseRollbackPage /> },
   { key: "launch-cleanup", group: "Cleanup", label: "Launch cleanup", icon: <DeleteOutlined />, render: () => <LaunchCleanupPage /> },
   { key: "test-keys", group: "Cleanup", label: "Test keys cleanup", icon: <KeyOutlined />, render: () => <TestKeysPage /> },
+  { key: "custom-fields", group: "Cleanup", label: "Custom fields cleanup", icon: <TagsOutlined />, render: () => <CustomFieldsCleanupPage /> },
   { key: "field-values", group: "Cleanup", label: "Unused custom field values", icon: <ClearOutlined />, render: () => <FieldValuesPage /> },
 ];
 
