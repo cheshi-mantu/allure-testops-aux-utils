@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Alert, Layout, Menu, Spin, Typography } from "antd";
-import { ClearOutlined, CopyOutlined, DeleteOutlined, ExperimentOutlined, HistoryOutlined, FileTextOutlined, ProfileOutlined, SettingOutlined } from "@ant-design/icons";
+import { ClearOutlined, CopyOutlined, DeleteOutlined, ExperimentOutlined, KeyOutlined, HistoryOutlined, FileTextOutlined, ProfileOutlined, SettingOutlined } from "@ant-design/icons";
 import { api, errorText, type PublicConfig } from "./api";
 import { FieldValuesPage } from "./FieldValuesPage";
 import { LaunchCleanupPage } from "./LaunchCleanupPage";
@@ -10,6 +10,7 @@ import { ProjectTemplatePage } from "./ProjectTemplatePage";
 import { SettingsPage } from "./SettingsPage";
 import { TestCaseGeneratorPage } from "./TestCaseGeneratorPage";
 import { TestCaseRollbackPage } from "./TestCaseRollbackPage";
+import { TestKeysPage } from "./TestKeysPage";
 
 /** A tool shown in the side menu. New tools are added here. */
 interface Tool {
@@ -27,6 +28,7 @@ const TOOLS: Tool[] = [
   { key: "testcase-generator", group: "Test cases", label: "Test case generator", icon: <ExperimentOutlined />, render: () => <TestCaseGeneratorPage /> },
   { key: "testcase-rollback", group: "Test cases", label: "Rollback of changes", icon: <HistoryOutlined />, render: () => <TestCaseRollbackPage /> },
   { key: "launch-cleanup", group: "Cleanup", label: "Launch cleanup", icon: <DeleteOutlined />, render: () => <LaunchCleanupPage /> },
+  { key: "test-keys", group: "Cleanup", label: "Test keys cleanup", icon: <KeyOutlined />, render: () => <TestKeysPage /> },
   { key: "field-values", group: "Cleanup", label: "Unused custom field values", icon: <ClearOutlined />, render: () => <FieldValuesPage /> },
 ];
 

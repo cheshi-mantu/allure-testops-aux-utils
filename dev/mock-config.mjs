@@ -98,6 +98,9 @@ const add = (table, row) => {
   return r;
 };
 
+/** Integrations of the instance, for the test case mock. */
+export const configIntegrations = () => integrations;
+
 /** Workflows of the instance, for the test case mock. */
 export const configWorkflows = () => workflows;
 

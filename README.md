@@ -16,6 +16,7 @@ A containerized React and Node.js application with auxiliary tools for Allure Te
 | [Test case generator](#test-case-generator): manual test cases with random content for testing Allure TestOps | available |
 | [Rollback of test case changes](#rollback-of-test-case-changes): test cases taken back to how they were at a point in time, previewed first | available |
 | [Project as a template](#project-as-a-template): the configuration of a project copied into a new or an existing one | available |
+| [Test keys cleanup](#test-keys-cleanup): test keys removed from all test cases of a project, or those of a filter, listed in a dry run first | available |
 | [Unused custom field values](#unused-custom-field-values): values of custom fields no test case of a project uses, checked and deleted | available |
 | Cleanup of environment values and tags, showing the affected entities first | planned |
 
@@ -280,6 +281,27 @@ How it works:
 - `GET /api/rs/launch/query/validate?projectId=&rql=`, `GET /api/rs/launch/__search?projectId=&rql=`
 - `GET /api/rs/launch/{id}`, `GET /api/rs/launch/{id}/env`, `GET /api/rs/launch/{id}/statistic`
 - `DELETE /api/rs/launch/{id}`
+
+## Test keys cleanup
+
+Removes the test keys of the test cases of a project: the keys that tie test cases to test management or CI systems.
+
+1. Choose a project and, optionally, narrow its test cases with AQL (`true`, the default, takes all of them). **Count test cases** tells how many will be read.
+2. **Dry run** reads the test keys of every test case of the filter and lists the test cases that have any, with each key, its integration and link. The list is saved as JSON and CSV (one row per key) to download. Nothing is changed.
+3. Uncheck the test cases that keep their keys, then **Remove test keys**: the number of test cases has to be typed to confirm.
+
+How it works:
+
+- The keys of a test case are read with `GET /api/rs/testcase/{id}/testkey`: test keys cannot be searched with AQL, so every test case of the filter is read once, **Threads** at a time (8 by default).
+- All keys of a test case are removed at once by setting its list of keys to an empty one. Right before that the keys are read again: a test case without keys by now is skipped, and keys added since the dry run are removed too.
+- A request that fails is not repeated: the keys are read again, and if they are gone the test case counts as cleared, otherwise as failed. The job gives a JSON report with the keys removed from every test case.
+- The tool cannot put keys back; the files of the dry run list what was there.
+
+### Allure TestOps API used
+
+- `GET /api/rs/testcase/query/validate?projectId=&rql=`, `GET /api/rs/testcase/__search?projectId=&rql=`
+- `GET /api/rs/testcase/{id}/testkey`, `POST /api/rs/testcase/{id}/testkey` with an empty list
+- `GET /api/rs/integration/project/{projectId}`: names of the integrations
 
 ## Unused custom field values
 

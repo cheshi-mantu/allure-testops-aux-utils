@@ -3,7 +3,7 @@
 // PATCH and the lookups by id. Every change is logged the way Allure TestOps
 // logs it.
 
-import { configWorkflows, resolveCfv } from "./mock-config.mjs";
+import { configIntegrations, configWorkflows, resolveCfv } from "./mock-config.mjs";
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -62,6 +62,7 @@ const audit = [];
 /** Custom field values of created test cases that live in the project configuration. */
 const configValues = new Map();
 let createSeq = 20_000;
+let keySeq = 8000;
 let creates = 0;
 let auditSeq = 1;
 
@@ -112,6 +113,7 @@ function create(projectId, id, user, ts, values) {
     customFields: [],
     members: [],
     issues: [],
+    testKeys: [],
     createdDate: ts,
     lastModifiedDate: ts,
   };
@@ -144,6 +146,13 @@ export function seedTestCases(projectId) {
   const profile = create(projectId, 9006, "alice", T.created, { name: "Profile edit" });
   change(profile, "bob", T.after, { name: "Profile edit (draft)" });
   change(profile, "bob", T.after + HOUR, { name: "Profile edit" });
+
+  // Test keys of automated tests, linked to the integrations of the instance.
+  const [jira, ci] = configIntegrations();
+  const key = (name, integration) => ({ id: keySeq++, name, integrationId: integration.id, url: `https://tracker.example.com/browse/${name}` });
+  login.testKeys = [key("SHOP-T1", jira)];
+  checkout.testKeys = [key("SHOP-T2", jira), key("web-42", ci)];
+  refund.testKeys = [key("SHOP-T5", jira)];
 
   const issue = create(projectId, 9007, "alice", T.created, { name: "Closing an issue", customFields: [41] });
   change(issue, "bob", T.after, { customFields: [42] }, false);
@@ -280,9 +289,18 @@ export function handleTestCases(req, url, body, h) {
     return send(200, overview(tc)), true;
   }
 
-  if ((m = /^\/api\/rs\/testcase\/(\d+)(\/overview|\/issue)?$/.exec(path))) {
+  if ((m = /^\/api\/rs\/testcase\/(\d+)(\/overview|\/issue|\/testkey)?$/.exec(path))) {
     const tc = byId(testCases, Number(m[1]));
     if (!tc) return false;
+    if (m[2] === "/testkey" && method === "GET") return send(200, tc.testKeys), true;
+    if (m[2] === "/testkey" && method === "POST") {
+      // The list replaces all test keys of the test case.
+      tc.testKeys = (body ?? []).map((k) => ({ id: k.id ?? keySeq++, name: k.name, integrationId: k.integrationId ?? null, url: k.url ?? null }));
+      tc.lastModifiedDate = Date.now();
+      // Some writes take effect but answer with a server error, as under load.
+      if (tc.id % 5 === 0) return send(500, { message: "An unexpected error occurred" }), true;
+      return send(200, tc.testKeys), true;
+    }
     if (method === "GET" && m[2] === "/overview") return send(200, overview(tc)), true;
     if (method === "POST" && m[2] === "/issue") {
       if (!valid(issues, body)) return send(400, { message: "Unknown issue" }), true;
