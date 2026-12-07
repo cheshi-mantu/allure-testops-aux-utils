@@ -17,6 +17,7 @@ A containerized React and Node.js application with auxiliary tools for Allure Te
 | [Rollback of test case changes](#rollback-of-test-case-changes): test cases taken back to how they were at a point in time, previewed first | available |
 | [Project as a template](#project-as-a-template): the configuration of a project copied into a new or an existing one | available |
 | [Test keys cleanup](#test-keys-cleanup): test keys removed from all test cases of a project, or those of a filter, listed in a dry run first | available |
+| [Custom fields cleanup](#custom-fields-cleanup): custom fields of the instance without values or without projects, and archived ones, deleted for good | available |
 | [Unused custom field values](#unused-custom-field-values): values of custom fields no test case of a project uses, checked and deleted | available |
 | Cleanup of environment values and tags, showing the affected entities first | planned |
 
@@ -302,6 +303,35 @@ How it works:
 - `GET /api/rs/testcase/query/validate?projectId=&rql=`, `GET /api/rs/testcase/__search?projectId=&rql=`
 - `GET /api/rs/testcase/{id}/testkey`, `POST /api/rs/testcase/{id}/testkey` with an empty list
 - `GET /api/rs/integration/project/{projectId}`: names of the integrations
+
+## Custom fields cleanup
+
+Deletes custom fields of the instance, the ones on the **Custom fields** admin page. The API token owner must be an administrator of Allure TestOps.
+
+Two modes:
+
+- **Unused**: the fields that have no values, or are used in no project.
+- **Archived**: the fields deleted on the admin page. Allure TestOps only archives them there; this mode deletes them for good.
+
+1. Choose the mode and run the **Dry run**. It lists the fields with the number of their values and the projects that use them (and, for archived fields, who archived them and when). The list is saved as JSON and CSV. Nothing is changed. System fields cannot be deleted and are left out.
+2. Uncheck the fields to keep, then **Delete**: the number of fields has to be typed to confirm.
+
+How a field is deleted:
+
+- Allure TestOps deletes a field only when no project uses it. A field without values, and an archived field, is therefore removed from its projects first. Allure TestOps refuses that in a project whose test cases or trees use the field: the project keeps it, the field is not deleted, and the report says why.
+- A field used in no project is deleted with its values, if it has any.
+- Right before deleting, every field is read again: a field that is gone, that got both values and projects since the dry run, or (in the archived mode) that is not archived any more, is skipped.
+- A request that fails is not repeated: the field is looked up, and if it is gone it counts as deleted. The job gives a JSON report with the outcome and the projects each field was removed from.
+
+The archived fields are listed with `GET /api/rs/cf?v2=true&archived=true`, the request the admin page makes. It is not in the API documentation, so it may change with a new version of Allure TestOps; the unused mode does not use it, and so does not look at archived fields.
+
+### Allure TestOps API used
+
+- `GET /api/rs/cf/suggest`, `GET /api/rs/cf/count-usage?id=`, `GET /api/rs/cf/{id}`
+- `GET /api/rs/cf?v2=true&archived=true`: archived fields, see above
+- `GET /api/rs/cfv?customFieldId=`: the number of values of a field
+- `GET /api/rs/cfproject/in-projects?customFieldId=`, `DELETE /api/rs/cfproject/remove?customFieldId=&projectId=`
+- `DELETE /api/rs/cf/{id}`
 
 ## Unused custom field values
 

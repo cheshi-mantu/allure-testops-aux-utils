@@ -324,6 +324,38 @@ export interface TestKeyRemoveSummary {
   keys: number;
 }
 
+export type FieldCleanupMode = "unused" | "archived";
+
+export interface CleanupField {
+  id: number;
+  name: string;
+  values: number;
+  projects: IdName[];
+  reason: "no values and no projects" | "no projects" | "no values" | "archived";
+  archivedBy?: string | null;
+  archivedAt?: number | null;
+}
+
+export interface FieldCleanupPlan {
+  options: { mode: FieldCleanupMode; threads: number };
+  total: number;
+  system: string[];
+  fields: CleanupField[];
+}
+
+export interface FieldScanSummary {
+  total: number;
+  read: number;
+  candidates: number;
+}
+
+export interface FieldDeleteSummary {
+  deleted: number;
+  skipped: number;
+  failed: number;
+  unlinked: number;
+}
+
 export type JobState = "running" | "done" | "failed" | "cancelled";
 
 export interface Job {
@@ -402,6 +434,9 @@ export const api = {
   testKeyScan: (input: TestKeyInput) => call<Job>("POST", "/api/test-keys/scan", input),
   testKeyPlan: (jobId: string) => call<TestKeyPlan>("GET", `/api/test-keys/plan/${jobId}`),
   testKeyRemove: (planJobId: string, testCaseIds: number[]) => call<Job>("POST", "/api/test-keys/remove", { planJobId, testCaseIds }),
+  fieldCleanupScan: (mode: FieldCleanupMode, threads: number) => call<Job>("POST", "/api/custom-fields/scan", { mode, threads }),
+  fieldCleanupPlan: (jobId: string) => call<FieldCleanupPlan>("GET", `/api/custom-fields/plan/${jobId}`),
+  fieldCleanupDelete: (planJobId: string, fieldIds: number[]) => call<Job>("POST", "/api/custom-fields/delete", { planJobId, fieldIds }),
   jobs: (kind: string) => call<Job[]>("GET", `/api/jobs?kind=${encodeURIComponent(kind)}`),
   job: (id: string) => call<Job>("GET", `/api/jobs/${id}`),
   cancelJob: (id: string) => call<Job>("POST", `/api/jobs/${id}/cancel`),
