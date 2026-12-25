@@ -8,6 +8,9 @@ export function SettingsPage({ config, onSaved }: { config: PublicConfig; onSave
   const [form] = Form.useForm<FormValues>();
   const [busy, setBusy] = useState<"test" | "save" | null>(null);
   const [msg, holder] = message.useMessage();
+  const endpoint = Form.useWatch("endpoint", form) ?? config.endpoint;
+  // The server uses the saved token only with the endpoint it was saved for.
+  const keepsToken = config.tokenSet && endpoint.trim().replace(/\/+$/, "") === config.endpoint;
 
   const test = async () => {
     const { endpoint, token } = await form.validateFields(["endpoint", "token"]);
@@ -56,10 +59,10 @@ export function SettingsPage({ config, onSaved }: { config: PublicConfig; onSave
         <Form.Item
           name="token"
           label="API token"
-          extra={config.tokenSet ? `Token ${config.tokenHint} is saved. Leave the field empty to keep it.` : "Allure TestOps user profile → API tokens"}
-          rules={[{ required: !config.tokenSet, message: "Enter an API token" }]}
+          extra={keepsToken ? `Token ${config.tokenHint} is saved. Leave the field empty to keep it.` : config.tokenSet ? "The saved token belongs to the previous endpoint. Enter a token for this one." : "Allure TestOps user profile → API tokens"}
+          rules={[{ required: !keepsToken, message: "Enter an API token" }]}
         >
-          <Input.Password placeholder={config.tokenSet ? "••••••••" : ""} autoComplete="off" />
+          <Input.Password placeholder={keepsToken ? "••••••••" : ""} autoComplete="off" />
         </Form.Item>
         <Space>
           <Button onClick={test} loading={busy === "test"}>

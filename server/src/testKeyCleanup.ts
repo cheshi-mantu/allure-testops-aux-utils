@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { csvCell } from "./csv.js";
 import { jobFile, type JobContext, type JobResult } from "./jobs.js";
 import { safeFileName } from "./launchReport/export.js";
 import { message } from "./launchReport/read.js";
@@ -67,11 +68,6 @@ const keysOf = (client: TestOpsClient, id: number) => client.get<ApiTestKey[]>(`
 async function integrationNames(client: TestOpsClient, projectId: number): Promise<Map<number, string>> {
   const list = await client.all<{ id: number; name: string }>(`/api/rs/integration/project/${projectId}`, {}).catch(() => []);
   return new Map(list.map((i) => [i.id, i.name]));
-}
-
-function csvCell(v: unknown): string {
-  const s = v === null || v === undefined ? "" : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 /** One row per test key. */

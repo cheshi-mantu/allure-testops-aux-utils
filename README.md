@@ -375,6 +375,8 @@ A specific release is selected with `AUX_UTILS_TAG` (for example `AUX_UTILS_TAG=
 
 The application has no login of its own and acts with the saved API token, so both compose files publish it on `127.0.0.1` only. Publish it on other interfaces only in a trusted network.
 
+To keep other web pages open in the same browser from using it, the application answers only under `localhost`, `*.localhost` and plain IP addresses. To open it under a host name, list the name in `ALLOWED_HOSTS` (`AUX_UTILS_ALLOWED_HOSTS` for `docker-compose.yml`), comma separated; `*` turns the check off. Requests that change something are accepted only from the pages of the application itself. The saved API token is used only with the endpoint it was saved for: changing the endpoint asks for the token again.
+
 Without compose:
 
 ```bash

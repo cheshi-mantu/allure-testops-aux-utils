@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { csvCell } from "./csv.js";
 import { jobFile, type JobContext, type JobResult } from "./jobs.js";
 import type { ApiEnvVarValue, ApiLaunch, ApiStatus } from "./launchReport/api.js";
 import { safeFileName } from "./launchReport/export.js";
@@ -77,11 +78,6 @@ export interface ScanSummary {
 
 async function search(client: TestOpsClient, projectId: number, rql: string): Promise<ApiLaunch[]> {
   return client.all<ApiLaunch>("/api/rs/launch/__search", { projectId: String(projectId), rql, sort: "created_date,asc" });
-}
-
-function csvCell(v: unknown): string {
-  const s = v === null || v === undefined ? "" : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 function csv(launches: LaunchEntry[]): string {

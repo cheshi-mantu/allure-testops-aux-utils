@@ -45,6 +45,15 @@ export function normalizeEndpoint(value: string): string {
   return trimmed;
 }
 
+/**
+ * The token to use with an endpoint: the one entered, or the saved one when
+ * the endpoint stays. A saved token is never sent to another address, or
+ * whoever can change the endpoint could collect it.
+ */
+export function tokenFor(endpoint: string, entered: string, saved: AppConfig): string {
+  return entered || (endpoint === saved.endpoint ? saved.token : "");
+}
+
 export function saveConfig(next: AppConfig): void {
   current = next;
   mkdirSync(dirname(file), { recursive: true });

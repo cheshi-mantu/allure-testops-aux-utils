@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import { handleConfig, projectDefaults, seedConfig } from "./mock-config.mjs";
 import { handleTestCases, seedTestCases, testCasesDump } from "./mock-testcases.mjs";
 
+// 0 takes any free port; the first line of output tells which.
 const PORT = Number(process.env.MOCK_PORT ?? 9090);
 const TOKEN = process.env.MOCK_TOKEN ?? "mock-token";
 const JWT = "mock-jwt";
@@ -405,7 +406,7 @@ const authorized = (req) => {
   return h === `Bearer ${JWT}` || h === `Api-Token ${TOKEN}`;
 };
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
   const path = url.pathname;
   let m;
@@ -515,6 +516,7 @@ createServer(async (req, res) => {
   if (handleTestCases(req, url, body, { send: (status, b) => send(res, status, b), page: (items) => page(items, url) })) return;
   if (handleConfig(req, url, body, { send: (status, b) => send(res, status, b), page: (items) => page(items, url) })) return;
   send(res, 404, { message: `Mock has no ${req.method} ${path}` });
-}).listen(PORT, () => {
-  console.log(`Mock Allure TestOps on http://localhost:${PORT}, API token "${TOKEN}"${FAILURE_RATE ? `, failure rate ${FAILURE_RATE}` : ""}`);
+});
+server.listen(PORT, () => {
+  console.log(`Mock Allure TestOps on http://localhost:${server.address().port}, API token "${TOKEN}"${FAILURE_RATE ? `, failure rate ${FAILURE_RATE}` : ""}`);
 });

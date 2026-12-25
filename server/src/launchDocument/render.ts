@@ -2,6 +2,8 @@
  * HTML of the launch document: one long page, readable in a browser and
  * printable to PDF. Collapsed sections open by themselves when printed.
  */
+import { createHash } from "node:crypto";
+import sanitize from "sanitize-html";
 import type {
   ApiAttachmentRow,
   ApiEnvVarValue,
@@ -132,16 +134,23 @@ const ICONS = `<svg width="0" height="0" style="position:absolute" aria-hidden="
 </svg>`;
 
 /**
- * Description HTML comes rendered by Allure TestOps; scripts, frames, event
- * handlers and javascript: links are removed, relative links point to the instance.
+ * Description HTML comes rendered by Allure TestOps, from text anyone with
+ * access to the test case writes: only formatting, links and images are kept.
+ * Relative links point to the instance.
  */
 export function sanitizeHtml(html: string, endpoint: string): string {
-  return html
-    .replace(/<(script|style|iframe|object|embed|template)\b[\s\S]*?<\/\1\s*>/gi, "")
-    .replace(/<\/?(script|style|iframe|object|embed|template|link|meta|base|form)\b[^>]*>/gi, "")
-    .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"')
-    .replace(/(href|src)\s*=\s*(["'])\/(?!\/)/gi, `$1=$2${endpoint}/`);
+  const absolute = (url: string | undefined) => (url && /^\/(?![/\\])/.test(url) ? `${endpoint}${url}` : (url ?? ""));
+  return sanitize(html, {
+    allowedTags: [...sanitize.defaults.allowedTags, "img", "del", "ins", "details", "summary"],
+    allowedAttributes: { a: ["href", "title", "target", "rel"], img: ["src", "alt", "title", "width", "height"], td: ["align", "colspan", "rowspan"], th: ["align", "colspan", "rowspan"], ol: ["start"], code: ["class"] },
+    allowedSchemes: ["http", "https", "mailto"],
+    allowedSchemesByTag: { img: ["http", "https", "data"] },
+    allowProtocolRelative: false,
+    transformTags: {
+      a: (tagName, attribs) => ({ tagName, attribs: { ...attribs, href: absolute(attribs.href), target: "_blank", rel: "noopener noreferrer" } }),
+      img: (tagName, attribs) => ({ tagName, attribs: { ...attribs, src: absolute(attribs.src) } }),
+    },
+  });
 }
 
 /** Links into the Allure TestOps web UI. */
@@ -242,11 +251,15 @@ const SCRIPT = `
 })();
 `;
 
+/** Only the script of the document itself runs, wherever the file is opened. */
+const CSP = `default-src 'none'; script-src 'sha256-${createHash("sha256").update(SCRIPT).digest("base64")}'; style-src 'unsafe-inline'; img-src data: http: https:; base-uri 'none'; form-action 'none'`;
+
 export function documentStart(launch: ApiLaunch, endpoint: string): string {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${CSP}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(launch.name)} (launch ${launch.id})</title>
 <style>${CSS}</style>
