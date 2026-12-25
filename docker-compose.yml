@@ -25,6 +25,8 @@ services:
     environment:
       # JavaScript heap of the application; 1024 MB is enough for documents of tens of thousands of test results.
       NODE_OPTIONS: --max-old-space-size=${AUX_UTILS_HEAP_MB:-1024}
+      # Host names, comma separated, the application may be opened under besides localhost and IP addresses.
+      ALLOWED_HOSTS: ${AUX_UTILS_ALLOWED_HOSTS:-}
     volumes:
       - aux-utils-data:/app/data
 

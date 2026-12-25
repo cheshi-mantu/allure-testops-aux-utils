@@ -37,7 +37,7 @@ describe("render", () => {
   it("escapes and sanitizes", () => {
     expect(esc(`<a href="x">'&`)).toBe("&lt;a href=&quot;x&quot;&gt;&#39;&amp;");
     const html = sanitizeHtml(`<p onclick="x()">hi<script>alert(1)</script><img src="/api/rs/a.png"><a href="javascript:evil()">l</a></p>`, "https://t.example");
-    expect(html).toBe(`<p>hi<img src="https://t.example/api/rs/a.png"><a href="#">l</a></p>`);
+    expect(html).toBe(`<p>hi<img src="https://t.example/api/rs/a.png" /><a target="_blank" rel="noopener noreferrer">l</a></p>`);
   });
 
   it("turns description HTML into text for the PDF", () => {

@@ -1,7 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { getConfig, isConfigured, normalizeEndpoint, saveConfig, toPublic } from "./config.js";
+import { getConfig, isConfigured, normalizeEndpoint, saveConfig, tokenFor, toPublic } from "./config.js";
 import { cancelJob, deleteJob, getJob, jobFile, listJobs, removeOrphanedJobDirs, startJob } from "./jobs.js";
 import { checkValues, deleteUnusedValues, fieldValues, projectFields, type ValueRef } from "./fieldValues/cleanup.js";
 import { CleanupError, countLaunches, deleteLaunches, MAX_THREADS as MAX_CLEANUP_THREADS, PlanError as CleanupPlanError, readCleanupPlan, scanLaunches, type CleanupOptions } from "./launchCleanup.js";
@@ -16,6 +16,7 @@ import { SECTION_KEYS, SECTIONS, type SectionKey } from "./projectTemplate/secti
 import { envValues, envVars, InvalidAqlError, isBadRequest, launchTags, listLaunches } from "./launches.js";
 import { ATTRIBUTES, type AttributeKey } from "./testCaseRollback/plan.js";
 import { applyRollback, MAX_THREADS, PlanError, readPlan, scanAql, scanRollback, type ScanOptions } from "./testCaseRollback/run.js";
+import { parseHosts, REPORT_CSP, security } from "./security.js";
 import { MAX_PARALLEL_REQUESTS, TestOpsClient, TestOpsError } from "./testops.js";
 
 let client: TestOpsClient | null = null;
@@ -46,8 +47,9 @@ function parseConnection(body: Record<string, unknown>): { endpoint: string; tok
   } catch {
     throw new HttpError(400, "Invalid endpoint: expected a URL like https://testops.example.com");
   }
-  const token = String(body.token ?? "").trim() || getConfig().token;
-  if (!token) throw new HttpError(400, "API token is required");
+  const saved = getConfig();
+  const token = tokenFor(endpoint, String(body.token ?? "").trim(), saved);
+  if (!token) throw new HttpError(400, saved.token ? "Enter the API token again: the saved one is only used with the endpoint it was saved for" : "API token is required");
   return { endpoint, token };
 }
 
@@ -67,6 +69,8 @@ function positiveInt(value: unknown, what: string): number {
 }
 
 const app = express();
+app.disable("x-powered-by");
+app.use(security(parseHosts(process.env.ALLOWED_HOSTS)));
 app.use(express.json());
 
 app.get("/api/config", (_req, res) => {
@@ -563,7 +567,7 @@ app.get(["/api/jobs/:id/file", "/api/jobs/:id/files/:index"], (req, res) => {
   const file = Number.isSafeInteger(index) ? jobFile(String(req.params.id), index) : null;
   if (!file) throw new HttpError(404, "The job has no file to download");
   // `inline` opens the file in the browser instead of saving it.
-  if (req.query.inline === "true") res.type(file.contentType).sendFile(file.path);
+  if (req.query.inline === "true") res.set("Content-Security-Policy", REPORT_CSP).type(file.contentType).sendFile(file.path);
   else res.download(file.path, file.name);
 });
 

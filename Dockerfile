@@ -31,6 +31,10 @@ RUN npm prune --omit=dev
 # ---------------------------------------------------------------- application (default target)
 FROM node:22-alpine AS app
 WORKDIR /app
+# Security updates of the base image; package managers are not needed to run
+# the application and only bring vulnerable packages along.
+RUN apk upgrade --no-cache \
+  && rm -rf /usr/local/lib/node_modules /opt/yarn-* /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 # A cap on the JavaScript heap keeps long exports from holding on to memory
 # they no longer use; raise it in compose if a container has more to give.
 ENV NODE_ENV=production \

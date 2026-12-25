@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { csvCell } from "./csv.js";
 import { jobFile, type JobContext, type JobResult } from "./jobs.js";
 import { message } from "./launchReport/read.js";
 import { mapLimit } from "./pool.js";
@@ -85,11 +86,6 @@ function reasonOf(values: number, projects: number): CleanupReason | null {
   if (projects === 0) return "no projects";
   if (values === 0) return "no values";
   return null;
-}
-
-function csvCell(v: unknown): string {
-  const s = v === null || v === undefined ? "" : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 function csv(fields: FieldEntry[]): string {
